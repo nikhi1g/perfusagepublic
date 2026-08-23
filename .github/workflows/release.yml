@@ -1,0 +1,73 @@
+name: macOS build and release
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-package:
+    runs-on: macos-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Regenerate Xcode project
+        working-directory: native
+        run: xcodegen generate
+
+      - name: Scan source for private data
+        run: ./scripts/privacy-scan.sh
+
+      - name: Scan Git history before tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: ./scripts/privacy-scan.sh --history
+
+      - name: Run native tests
+        working-directory: native
+        run: |
+          xcodebuild -quiet \
+            -project PerfUsage.xcodeproj \
+            -scheme PerfUsage \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            DEVELOPMENT_TEAM= \
+            test
+
+      - name: Run governor integration test
+        run: ./tests/omp_governor_integration.sh
+
+      - name: Build and package universal app
+        run: ARCHS="arm64 x86_64" ./native/package.sh
+
+      - name: Scan release files for private data
+        run: ./scripts/privacy-scan.sh
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-usage-release
+          path: |
+            dist/PerfUsage-*.zip
+            dist/SHA256SUMS
+
+      - name: Publish tagged GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/PerfUsage-*.zip \
+            dist/SHA256SUMS \
+            --generate-notes

@@ -1,0 +1,3 @@
+psutil>=5.9
+pyobjc-framework-Cocoa>=9.0
+matplotlib>=3.7

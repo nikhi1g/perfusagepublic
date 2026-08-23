@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+*.log
+build/
+dist/
+**/xcuserdata/
+*.xcuserstate
+DerivedData/
+.build/
+*.dSYM/
+.env
+.env.*

@@ -1,0 +1,68 @@
+name: PerfUsage
+options:
+  bundleIdPrefix: com.example.perfusage
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: YES
+    DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+    COPY_PHASE_STRIP: YES
+    STRIP_INSTALLED_PRODUCT: YES
+    OTHER_SWIFT_FLAGS: "-debug-prefix-map $(SRCROOT)=."
+    OTHER_CFLAGS: "-fdebug-prefix-map=$(SRCROOT)=."
+    CLANG_ENABLE_CODE_COVERAGE: NO
+    SWIFT_REFLECTION_METADATA_LEVEL: none
+    SWIFT_SERIALIZE_DEBUGGING_OPTIONS: NO
+    SWIFT_EMIT_LOC_STRINGS: NO
+    ENABLE_CODE_COVERAGE: NO
+    CLANG_COVERAGE_MAPPING: NO
+    SWIFT_EMIT_CODE_COVERAGE: NO
+
+targets:
+  PerfUsage:
+    type: application
+    platform: macOS
+    sources:
+      - PerfUsage
+      - Shared
+    entitlements:
+      path: PerfUsage/PerfUsage.entitlements
+      properties:
+        # Sandbox disabled: a process monitor must read other
+        # processes' CPU/memory (proc_pid_rusage), which the app
+        # sandbox blocks (EPERM) for every process but our own.
+        # Every real perf tool (Activity Monitor, htop) is
+        # unsandboxed for this reason.
+        com.apple.security.app-sandbox: false
+    info:
+      path: PerfUsage/Info.plist
+      properties:
+        CFBundleDisplayName: perf_usage
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleIconFile: AppIcon
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.utilities
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.perfusage
+  PerfUsageTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.perfusage.tests
+    dependencies:
+      - target: PerfUsage
