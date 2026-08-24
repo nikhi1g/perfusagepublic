@@ -35,6 +35,10 @@ open -a PerfUsage
 Homebrew installs the app but does not silently add it to Login Items. Enable
 Start at Login from macOS System Settings after confirming the app works.
 
+The current public release is the test channel. The production release
+workflow becomes Gatekeeper-clean after the repository's Developer ID and
+notarization secrets are configured.
+
 ## Build from source
 
 ```bash
