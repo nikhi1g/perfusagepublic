@@ -22,6 +22,19 @@ The native app is intentionally unsandboxed because process-level CPU and
 memory statistics require APIs that the macOS app sandbox restricts. It does
 not capture the screen and does not require Screen Recording permission.
 
+## Install with Homebrew
+
+The project maintains a third-party Homebrew tap while the cask is being
+stabilized:
+
+```bash
+brew install --cask nikhi1g/homebrew-tap/perfusage
+open -a PerfUsage
+```
+
+Homebrew installs the app but does not silently add it to Login Items. Enable
+Start at Login from macOS System Settings after confirming the app works.
+
 ## Build from source
 
 ```bash
@@ -70,7 +83,7 @@ For automatic startup, add `/Applications/PerfUsage.app` under System Settings
 
 ## Release package
 
-Build a universal app, create a zip archive, and write a checksum file:
+Build a universal app and create both a ZIP and drag-to-Applications DMG:
 
 ```bash
 ARCHS="arm64 x86_64" ./native/package.sh
@@ -78,8 +91,12 @@ cat dist/SHA256SUMS
 ```
 
 The archive is written to `dist/` and contains only the application bundle.
-Build output, Xcode user data, local environment files, and credentials are
-ignored by Git and are not release inputs.
+`native/release.sh` is the distribution-only path: it requires Developer ID
+signing and App Store Connect notarization credentials, then staples the
+notarization ticket to the DMG. Never commit those credentials.
+
+Direct downloads should use the signed, notarized DMG from GitHub Releases.
+The ZIP remains useful for automation and source-build testing.
 
 ## Optional integrations and privacy
 

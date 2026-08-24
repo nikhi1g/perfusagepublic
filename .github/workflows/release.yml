@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 jobs:
-  verify-and-package:
+  verify:
     runs-on: macos-latest
     steps:
       - name: Check out source
@@ -48,26 +48,96 @@ jobs:
       - name: Run governor integration test
         run: ./tests/omp_governor_integration.sh
 
-      - name: Build and package universal app
+      - name: Build unsigned verification package
         run: ARCHS="arm64 x86_64" ./native/package.sh
 
-      - name: Scan release files for private data
+      - name: Scan verification artifacts
         run: ./scripts/privacy-scan.sh
 
-      - name: Upload package artifact
+      - name: Upload verification artifact
         uses: actions/upload-artifact@v4
         with:
-          name: perf-usage-release
+          name: perf-usage-verification
           path: |
             dist/PerfUsage-*.zip
+            dist/PerfUsage-*.dmg
             dist/SHA256SUMS
 
-      - name: Publish tagged GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Import Developer ID certificate
+        env:
+          CERTIFICATE_BASE64: ${{ secrets.DEVELOPER_ID_CERTIFICATE_P12_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/perfusage-build.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          CERTIFICATE_PATH="$RUNNER_TEMP/developer-id.p12"
+          echo "$CERTIFICATE_BASE64" | base64 --decode > "$CERTIFICATE_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERTIFICATE_PATH" \
+            -P "$CERTIFICATE_PASSWORD" \
+            -A -t cert -f pkcs12 "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+          security default-keychain -s "$KEYCHAIN_PATH"
+          security set-key-partition-list \
+            -S apple-tool:,apple:,codesign: \
+            -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+      - name: Prepare notarization key
+        env:
+          NOTARY_PRIVATE_KEY_BASE64: ${{ secrets.NOTARY_PRIVATE_KEY_BASE64 }}
+        run: |
+          echo "$NOTARY_PRIVATE_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Build, notarize, and staple distribution artifacts
+        env:
+          ARCHS: arm64 x86_64
+          OUTPUT_DIR: dist
+          DEVELOPMENT_TEAM: ${{ secrets.DEVELOPMENT_TEAM }}
+          CODE_SIGN_IDENTITY: ${{ secrets.CODE_SIGN_IDENTITY }}
+          NOTARY_KEY: ${{ runner.temp }}/AuthKey.p8
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: ./native/release.sh
+
+      - name: Scan final release artifacts
+        run: ./scripts/privacy-scan.sh
+
+      - name: Upload notarized artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-usage-notarized-release
+          path: |
+            dist/PerfUsage-*.zip
+            dist/PerfUsage-*.dmg
+            dist/SHA256SUMS
+
+      - name: Publish GitHub release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            dist/PerfUsage-*.zip \
-            dist/SHA256SUMS \
-            --generate-notes
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" \
+              dist/PerfUsage-*.zip \
+              dist/PerfUsage-*.dmg \
+              dist/SHA256SUMS \
+              --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              dist/PerfUsage-*.zip \
+              dist/PerfUsage-*.dmg \
+              dist/SHA256SUMS \
+              --generate-notes
+          fi
